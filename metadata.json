@@ -1,5 +1,5 @@
 {
-  "name": "DiaSightAI",
+  "name": "ClinGuard",
   "description": "AI-powered diagnostic insights for healthcare providers in resource-limited regions, supporting both human and veterinary medicine.",
   "requestFramePermissions": [
     "camera",

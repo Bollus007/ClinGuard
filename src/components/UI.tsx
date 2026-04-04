@@ -21,6 +21,7 @@ export const Button = ({
   variant = 'primary', 
   className,
   disabled,
+  loading,
   type = 'button'
 }: { 
   children: React.ReactNode; 
@@ -28,10 +29,11 @@ export const Button = ({
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
   className?: string;
   disabled?: boolean;
+  loading?: boolean;
   type?: 'button' | 'submit';
 }) => {
   const variants = {
-    primary: "bg-emerald-600 text-white hover:bg-emerald-700",
+    primary: "bg-red-600 text-white hover:bg-red-700",
     secondary: "bg-zinc-900 text-white hover:bg-zinc-800",
     outline: "border border-zinc-200 text-zinc-700 hover:bg-zinc-50",
     ghost: "text-zinc-600 hover:bg-zinc-100",
@@ -41,7 +43,7 @@ export const Button = ({
   return (
     <button 
       type={type}
-      disabled={disabled}
+      disabled={disabled || loading}
       onClick={onClick}
       className={cn(
         "px-4 py-2.5 rounded-xl font-medium transition-all active:scale-95 disabled:opacity-50 disabled:active:scale-100 flex items-center justify-center gap-2",
@@ -49,7 +51,12 @@ export const Button = ({
         className
       )}
     >
-      {children}
+      {loading ? (
+        <div className="flex items-center gap-2">
+          <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+          <span>Loading...</span>
+        </div>
+      ) : children}
     </button>
   );
 };
@@ -64,7 +71,7 @@ export const Input = ({
     {label && <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500 ml-1">{label}</label>}
     <input 
       {...props}
-      className="w-full px-4 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+      className="w-full px-4 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
     />
   </div>
 );
@@ -79,7 +86,7 @@ export const TextArea = ({
     {label && <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500 ml-1">{label}</label>}
     <textarea 
       {...props}
-      className="w-full px-4 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all min-h-[100px]"
+      className="w-full px-4 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all min-h-[100px]"
     />
   </div>
 );

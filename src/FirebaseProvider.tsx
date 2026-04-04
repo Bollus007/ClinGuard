@@ -9,13 +9,21 @@ import {
   FirebaseUser,
   doc,
   getDoc,
-  setDoc
+  setDoc,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  sendEmailVerification,
+  updateProfile,
+  handleFirestoreError,
+  OperationType
 } from './firebase';
 
 interface AuthContextType {
   user: FirebaseUser | null;
   loading: boolean;
   signIn: () => Promise<void>;
+  signUpWithEmail: (email: string, password: string, firstName: string, lastName: string, providerType: string) => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   isAdmin: boolean;
 }
@@ -40,22 +48,34 @@ export const FirebaseProvider: React.FC<{ children: ReactNode }> = ({ children }
       setUser(firebaseUser);
       
       if (firebaseUser) {
-        // Check if user exists in Firestore, if not create profile
-        const userDocRef = doc(db, 'users', firebaseUser.uid);
-        const userDoc = await getDoc(userDocRef);
-        
-        if (!userDoc.exists()) {
-          await setDoc(userDocRef, {
-            uid: firebaseUser.uid,
-            email: firebaseUser.email,
-            displayName: firebaseUser.displayName,
-            photoURL: firebaseUser.photoURL,
-            role: 'user',
-            createdAt: new Date()
-          });
-          setIsAdmin(false);
-        } else {
-          setIsAdmin(userDoc.data().role === 'admin');
+        try {
+          // Check if user exists in Firestore, if not create profile
+          const userDocRef = doc(db, 'users', firebaseUser.uid);
+          const userDoc = await getDoc(userDocRef);
+          
+          if (!userDoc.exists()) {
+            const userData = {
+              uid: firebaseUser.uid,
+              email: firebaseUser.email,
+              displayName: firebaseUser.displayName || 'Healthcare Provider',
+              providerType: 'human', // default
+              subscriptionStatus: 'free',
+              role: 'user',
+              diagnosticUsage: 0,
+              drugInsightUsage: 0,
+              fluidInsightUsage: 0,
+              safeGuardUsage: 0,
+              createdAt: new Date().toISOString()
+            };
+            await setDoc(userDocRef, userData);
+            setIsAdmin(false);
+          } else {
+            setIsAdmin(userDoc.data().role === 'admin');
+          }
+        } catch (error) {
+          console.error('Error in auth state change listener:', error);
+          // We don't throw here to avoid breaking the listener, but we log it
+          // If it's a permission error, it will be caught by the next Firestore operation
         }
       } else {
         setIsAdmin(false);
@@ -77,6 +97,58 @@ export const FirebaseProvider: React.FC<{ children: ReactNode }> = ({ children }
         return;
       }
       console.error('Error signing in:', error);
+      throw error;
+    }
+  };
+
+  const signUpWithEmail = async (email: string, password: string, firstName: string, lastName: string, providerType: string) => {
+    try {
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const firebaseUser = userCredential.user;
+      
+      const displayName = `${firstName} ${lastName}`;
+
+      // Update profile
+      await updateProfile(firebaseUser, {
+        displayName: displayName
+      });
+
+      // Send verification email
+      await sendEmailVerification(firebaseUser);
+
+      // Create Firestore profile
+      const userDocRef = doc(db, 'users', firebaseUser.uid);
+      const userData = {
+        uid: firebaseUser.uid,
+        email: firebaseUser.email,
+        displayName: displayName,
+        providerType,
+        subscriptionStatus: 'free',
+        role: 'user',
+        diagnosticUsage: 0,
+        drugInsightUsage: 0,
+        fluidInsightUsage: 0,
+        safeGuardUsage: 0,
+        createdAt: new Date().toISOString()
+      };
+
+      try {
+        await setDoc(userDocRef, userData);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `users/${firebaseUser.uid}`);
+      }
+    } catch (error: any) {
+      console.error('Error signing up:', error);
+      throw error;
+    }
+  };
+
+  const signInWithEmail = async (email: string, password: string) => {
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (error: any) {
+      console.error('Error signing in with email:', error);
+      throw error;
     }
   };
 
@@ -89,7 +161,7 @@ export const FirebaseProvider: React.FC<{ children: ReactNode }> = ({ children }
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, signIn, logout, isAdmin }}>
+    <AuthContext.Provider value={{ user, loading, signIn, signUpWithEmail, signInWithEmail, logout, isAdmin }}>
       {children}
     </AuthContext.Provider>
   );
@@ -132,7 +204,7 @@ export class ErrorBoundary extends React.Component<{ children: ReactNode }, { ha
             <p className="text-zinc-600">{errorMessage}</p>
             <button 
               onClick={() => window.location.reload()}
-              className="w-full bg-[#16A34A] text-white py-3 rounded-xl font-bold hover:bg-emerald-700 transition-colors"
+              className="w-full bg-[#DC2626] text-white py-3 rounded-xl font-bold hover:bg-red-700 transition-colors"
             >
               Reload Application
             </button>

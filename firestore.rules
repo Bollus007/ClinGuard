@@ -7,14 +7,19 @@ service cloud.firestore {
     // ===============================================================
     //
     // Collection: users
-    // Document ID: {userId}
-    // Fields:
-    //   - uid: string (required) - The unique identifier for the user
-    //   - email: string (required, email format) - The user's email address
-    //   - displayName: string (optional) - The user's display name
-    //   - photoURL: string (optional, url format) - The user's profile picture URL
-    //   - role: string (required, enum: ['admin', 'user']) - The user's role
-    //   - createdAt: timestamp (required) - When the user profile was created
+    // Fields: uid, email, displayName, providerType, specialty, subscriptionStatus, role, createdAt
+    //
+    // Collection: patients
+    // Fields: id, ownerUid, name, age, species, gender, history, createdAt
+    //
+    // Collection: diagnostics
+    // Fields: id, patientId, ownerUid, inputs, outputs, timestamp
+    //
+    // Collection: drugInsights
+    // Fields: id, ownerUid, query, drugIds, interactionResults, timestamp
+    //
+    // Collection: fluidInsights
+    // Fields: id, ownerUid, patientWeight, condition, fluidType, calculatedVolume, dosingOutput, timestamp
     //
     // ===============================================================
 
@@ -30,20 +35,19 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+    }
+
     function isAdmin() {
       return isAuthenticated() &&
-        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+        ((exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
           (request.auth.token.email == "drjoebolu@gmail.com" && request.auth.token.email_verified == true));
     }
 
-    function isValidEmail(email) {
-      return email is string &&
-        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
-    }
-
-    function isValidUrl(url) {
-      return url is string &&
-        (url.matches("^https://.*") || url.matches("^http://.*"));
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
     }
 
     function hasOnlyAllowedFields(fields) {
@@ -51,15 +55,12 @@ service cloud.firestore {
     }
 
     function isValidUser(data) {
-      return hasOnlyAllowedFields(['uid', 'email', 'displayName', 'photoURL', 'role', 'createdAt']) &&
-             data.uid == request.auth.uid &&
-             data.uid.size() < 128 &&
-             isValidEmail(data.email) &&
-             data.email.size() < 256 &&
-             (!('displayName' in data) || (data.displayName is string && data.displayName.size() < 100)) &&
-             (!('photoURL' in data) || (isValidUrl(data.photoURL) && data.photoURL.size() < 2048)) &&
-             (data.role == 'user' || isAdmin()) &&
-             data.createdAt is timestamp;
+      return data.uid == request.auth.uid &&
+             data.email is string &&
+             data.displayName is string &&
+             data.displayName.size() < 100 &&
+             data.role in ['user', 'admin'] &&
+             data.subscriptionStatus in ['free', 'premium'];
     }
 
     // ===============================================================
@@ -67,22 +68,79 @@ service cloud.firestore {
     // ===============================================================
 
     match /users/{userId} {
-      // Users can only read their own profile, unless they are an admin
       allow read: if isOwner(userId) || isAdmin();
-      
-      // Users can create their own profile if it's valid and they aren't trying to make themselves an admin
-      allow create: if isOwner(userId) && isValidUser(request.resource.data) && (request.resource.data.role == 'user' || isAdmin());
-      
-      // Users can update their own profile, but cannot change their role unless they are an admin
-      allow update: if isOwner(userId) && isValidUser(request.resource.data) && (request.resource.data.role == resource.data.role || isAdmin());
-      
-      // Only admins can delete users
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) && 
+                      hasRequiredFields(['uid', 'email', 'displayName', 'role', 'subscriptionStatus']) &&
+                      isValidUser(request.resource.data) &&
+                      request.resource.data.role == 'user' &&
+                      request.resource.data.subscriptionStatus == 'free';
+      allow update: if isOwner(userId) && 
+                      isValidUser(request.resource.data) &&
+                      (request.resource.data.role == resource.data.role || isAdmin()) &&
+                      (request.resource.data.subscriptionStatus == resource.data.subscriptionStatus || isAdmin());
       allow delete: if isAdmin();
+    }
+
+    match /patients/{patientId} {
+      allow read: if isAuthenticated() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow list: if isAuthenticated() && (isAdmin() || query.limit <= 100);
+      allow create: if isAuthenticated() && 
+                      request.resource.data.ownerUid == request.auth.uid &&
+                      hasRequiredFields(['name', 'ownerUid', 'createdAt']);
+      allow update: if isAuthenticated() && 
+                      resource.data.ownerUid == request.auth.uid && 
+                      request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    match /diagnostics/{sessionId} {
+      allow read: if isAuthenticated() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if false; // Diagnostics are immutable
+      allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    match /drugInsights/{insightId} {
+      allow read: if isAuthenticated() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    match /fluidInsights/{insightId} {
+      allow read: if isAuthenticated() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
     }
 
     // Default deny
     match /{path=**} {
       allow read, write: if false;
+    }
+    // Diagnostics collection
+    match /diagnostics/{sessionId} {
+      allow read: if isAuthenticated() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.ownerUid == request.auth.uid && hasRequiredFields(['patientId', 'ownerUid', 'inputs', 'outputs', 'timestamp']);
+      allow update: if false; // Diagnostics are immutable
+      allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // DrugInsights collection
+    match /drugInsights/{insightId} {
+      allow read: if isAuthenticated() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.ownerUid == request.auth.uid && hasRequiredFields(['ownerUid', 'timestamp']);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // FluidInsights collection
+    match /fluidInsights/{insightId} {
+      allow read: if isAuthenticated() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.ownerUid == request.auth.uid && hasRequiredFields(['ownerUid', 'patientWeight', 'condition', 'timestamp']);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
     }
   }
 }

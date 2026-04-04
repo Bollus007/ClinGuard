@@ -5,42 +5,101 @@
       "description": "User profile information",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "description": "The unique identifier for the user"
-        },
-        "email": {
-          "type": "string",
-          "format": "email",
-          "description": "The user's email address"
-        },
-        "displayName": {
-          "type": "string",
-          "description": "The user's display name"
-        },
-        "photoURL": {
-          "type": "string",
-          "format": "uri",
-          "description": "The user's profile picture URL"
-        },
-        "role": {
-          "type": "string",
-          "enum": ["admin", "user"],
-          "description": "The user's role in the application"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "When the user profile was created"
-        }
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "providerType": { "type": "string", "enum": ["human", "animal", "both"] },
+        "specialty": { "type": "string" },
+        "subscriptionStatus": { "type": "string", "enum": ["free", "premium"] },
+        "role": { "type": "string", "enum": ["admin", "user"] },
+        "aiCreditsUsed": { "type": "integer", "description": "Total AI credits consumed" },
+        "lastActive": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "email", "role"]
+      "required": ["uid", "email", "role", "subscriptionStatus"]
+    },
+    "Patient": {
+      "title": "Patient",
+      "description": "Patient record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "name": { "type": "string" },
+        "age": { "type": "string" },
+        "species": { "type": "string", "description": "For animals" },
+        "gender": { "type": "string" },
+        "history": { "type": "string" },
+        "photo": { "type": "string", "description": "Base64 encoded patient photo" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "name", "createdAt"]
+    },
+    "DiagnosticSession": {
+      "title": "DiagnosticSession",
+      "description": "AI Diagnostic session",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "patientId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "inputs": { "type": "object", "description": "JSON inputs: symptoms, labs, images" },
+        "outputs": { "type": "object", "description": "JSON outputs: differential diagnoses, annotations" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "patientId", "ownerUid", "inputs", "outputs", "timestamp"]
+    },
+    "DrugInsight": {
+      "title": "DrugInsight",
+      "description": "Drug query and interaction log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "query": { "type": "string" },
+        "drugIds": { "type": "array", "items": { "type": "string" } },
+        "interactionResults": { "type": "object" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "timestamp"]
+    },
+    "FluidInsight": {
+      "title": "FluidInsight",
+      "description": "Fluid therapy calculation log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "patientWeight": { "type": "number" },
+        "condition": { "type": "string" },
+        "fluidType": { "type": "string" },
+        "calculatedVolume": { "type": "number" },
+        "dosingOutput": { "type": "object" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "patientWeight", "condition", "timestamp"]
     }
   },
   "firestore": {
     "users/{userId}": {
       "schema": "User",
-      "description": "Collection of user profiles"
+      "description": "User profiles"
+    },
+    "patients/{patientId}": {
+      "schema": "Patient",
+      "description": "Patient records"
+    },
+    "diagnostics/{sessionId}": {
+      "schema": "DiagnosticSession",
+      "description": "Diagnostic sessions"
+    },
+    "drugInsights/{insightId}": {
+      "schema": "DrugInsight",
+      "description": "Drug insight logs"
+    },
+    "fluidInsights/{insightId}": {
+      "schema": "FluidInsight",
+      "description": "Fluid insight logs"
     }
   }
 }
